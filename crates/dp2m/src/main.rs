@@ -11,6 +11,7 @@ mod fp;
 mod lut;
 mod m5;
 mod m6m;
+mod nand;
 mod pack;
 mod package;
 mod rescue;
@@ -56,7 +57,7 @@ impl VerifySuite {
 
 #[derive(Subcommand)]
 enum RescueCmd {
-    /// build the read-only dump applet (`DOOM.BIN` -> `M6MCAL.BIN`, `M5NOR.BIN`)
+    /// build the read-only dump applet (`DOOM.BIN` -> `M6MCAL.BIN`, `M6MNAND.BIN`, `M5NOR.BIN`)
     Applet {
         #[arg(long)]
         out: PathBuf,
@@ -65,6 +66,7 @@ enum RescueCmd {
     Image {
         /// `DPxMVxxx.bin` or `Firm.bin`
         firmware: PathBuf,
+        /// `M6MCAL.BIN`. `M6MNAND.BIN` has the same data
         #[arg(long)]
         nand: PathBuf,
         /// compare w/ `M5NOR.BIN` from the same camera
@@ -72,6 +74,16 @@ enum RescueCmd {
         nor: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
+    },
+    /// what's in an `M6MNAND.BIN`
+    Nand {
+        file: PathBuf,
+        /// `DPxMVxxx.bin` or `C7xFRM.bin` that may be in there
+        #[arg(long)]
+        fw: Vec<PathBuf>,
+        /// compare w/ `M6MCAL.BIN` from the same camera
+        #[arg(long)]
+        cal: Option<PathBuf>,
     },
 }
 
@@ -975,6 +987,7 @@ fn run() -> Result<(), String> {
             doom::build_doom(&root, &dg, &out, warp).map(|_| ())
         }
         Cmd::Rescue(RescueCmd::Applet { out }) => doom::build_rescue(&root, &out).map(|_| ()),
+        Cmd::Rescue(RescueCmd::Nand { file, fw, cal }) => nand::run(&file, &fw, cal.as_deref()),
         Cmd::Rescue(RescueCmd::Image { firmware, nand, nor, out }) => rescue::run(&firmware, &nand, nor.as_deref(), &out),
         Cmd::Installer { firmware, out } => doom::build_installer(&root, &firmware, &out).map(|_| ()),
         Cmd::Verify { target, fw, suite, quiet } => verify_cmd(&root, target, fw, &suite, quiet),

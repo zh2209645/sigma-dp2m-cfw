@@ -203,7 +203,7 @@ fn compile_rescue(root: &Path, src: &Path, work: &Path, extra: &[&str]) -> Resul
     Ok(obj)
 }
 
-/// calibration dump applet (`firmware/rescue`). the camera only looks for `DOOM.BIN`, so it takes that name
+/// NAND dump applet (`firmware/rescue`). the camera only looks for `DOOM.BIN`, so it takes that name
 pub fn build_rescue(root: &Path, out_dir: &Path) -> Result<PathBuf, String> {
     let work = out_dir.join("rescue");
     fs::create_dir_all(&work).map_err(|e| format!("mkdir {}: {e}", work.display()))?;

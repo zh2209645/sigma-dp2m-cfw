@@ -197,6 +197,8 @@ pub(crate) struct HwState {
     pub(crate) m5_job: u32,
     pub(crate) m5_link_err: Option<String>,
     pub(crate) sd_fds: [Option<OpenSdFile>; 16],
+    /// bytes that still fit on the card
+    pub(crate) sd_room: usize,
     pub(crate) sd_dirs: [Option<SdDir>; 4],
     pub(crate) rtc_date: (u16, u8, u8),
     pub(crate) b2y_mcas_calls: usize,
@@ -237,6 +239,7 @@ impl HwState {
             m5_job: 0,
             m5_link_err: None,
             sd_fds: std::array::from_fn(|_| None),
+            sd_room: usize::MAX,
             sd_dirs: std::array::from_fn(|_| None),
             rtc_date: (2026, 4, 17),
             b2y_mcas_calls: 0,
@@ -1299,6 +1302,11 @@ impl Camera {
         } else {
             st.sd_files.push((key, rc));
         }
+    }
+
+    /// writes fail once that much is written
+    pub fn set_sd_room(&mut self, bytes: usize) {
+        self.hw.borrow_mut().sd_room = bytes;
     }
 
     pub fn clear_sd_files(&mut self) {

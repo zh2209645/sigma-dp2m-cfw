@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* calibration dump applet, same arena & header as DOOM.BIN */
+/* NAND dump applet, same arena & header as DOOM.BIN */
 ENTRY(dp2m_rescue_entry)
 
 MEMORY {

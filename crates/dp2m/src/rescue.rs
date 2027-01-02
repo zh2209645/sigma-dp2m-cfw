@@ -1,6 +1,7 @@
 //! builds a complete M5 NOR image for one camera: firmware + the per-body data from its M6M NAND (`M6MCAL.BIN`,
 //! written by `firmware/rescue`). for an external programmer; nothing here or in the applet flashes anything
 
+use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
@@ -8,9 +9,10 @@ use std::path::Path;
 use dp2m_emu::image::CameraModel;
 
 use crate::m5::{self, S2_LEN};
+use crate::nand::Nand;
 
-const SEC: usize = 512;
-const NAND_LEN: usize = 0x4E00 * SEC;
+pub const SEC: usize = 512;
+pub const NAND_LEN: usize = 0x4E00 * SEC;
 const DUMP_LEN: usize = NAND_LEN + SEC;
 
 /// `Firm.bin[FIRM_NOR..]` is written to `VA 0x00040000..0x00840000`; chip address = `VA & 0x7FFFFF`
@@ -27,7 +29,7 @@ const ADJ_LEN: usize = 0x2000;
 const WB_VA: usize = 0x0080_4000;
 
 /// (bank, copy, first sector, sectors), same table as `rescue.c`
-const REGIONS: [(u32, u32, usize, usize); 8] = [
+pub const REGIONS: [(u32, u32, usize, usize); 8] = [
     (0, 0, 0x0000, 0x0004),
     (0, 1, 0x0100, 0x0004),
     (1, 0, 0x0200, 0x0010),
@@ -38,7 +40,7 @@ const REGIONS: [(u32, u32, usize, usize); 8] = [
     (3, 1, 0x4500, 0x0900),
 ];
 
-fn be32(b: &[u8], off: usize) -> u32 {
+pub fn be32(b: &[u8], off: usize) -> u32 {
     u32::from_be_bytes(b[off..off + 4].try_into().expect("4 bytes"))
 }
 
@@ -47,19 +49,25 @@ const fn chip(va: usize) -> usize {
 }
 
 /// `[u32 len][FCMb...]`, returns `len + 4`
-fn camfile_len(b: &[u8]) -> Option<usize> {
+pub fn camfile_len(b: &[u8]) -> Option<usize> {
     let len = be32(b, 0) as usize;
     (&b[4..8] == b"FCMb" && (0x1000..=CAM_USED - 4).contains(&len)).then_some(len + 4)
 }
 
 pub struct NandDump<'a> {
-    data: &'a [u8],
+    data: Cow<'a, [u8]>,
     pub model: u32,
     bad: [u32; 8],
 }
 
 impl<'a> NandDump<'a> {
+    /// `M6MNAND.BIN` has it as well
     pub fn parse(raw: &'a [u8]) -> Result<Self, String> {
+        if Nand::is_dump(raw) {
+            let nand = Nand::parse(raw)?;
+            let (data, bad) = nand.calibration()?;
+            return Ok(Self { data: data.into(), model: nand.model, bad });
+        }
         if raw.len() != DUMP_LEN {
             return Err(format!("NAND dump is {} B, expected {DUMP_LEN} (copy interrupted?)", raw.len()));
         }
@@ -78,16 +86,22 @@ impl<'a> NandDump<'a> {
             }
             bad[i] = be32(t, r + 16);
         }
-        Ok(Self { data, model: be32(t, 8), bad })
+        Ok(Self { data: data.into(), model: be32(t, 8), bad })
     }
 
-    fn copy(&self, i: usize) -> &'a [u8] {
+    fn copy(&self, i: usize) -> &[u8] {
         let (_, _, sec, cnt) = REGIONS[i];
         &self.data[sec * SEC..(sec + cnt) * SEC]
     }
 
+    /// every bank & copy: the same in `other`
+    pub fn same(&self, other: &NandDump) -> Vec<(String, bool)> {
+        let it = REGIONS.iter().enumerate();
+        it.map(|(i, r)| (format!("bank {} copy {}", r.0, r.1 + 1), self.model == other.model && self.copy(i) == other.copy(i))).collect()
+    }
+
     /// the usable copy of a bank: stock reads copy 1 & falls back to copy 2
-    fn bank(&self, bank: usize, valid: impl Fn(&[u8]) -> bool, log: &mut String) -> Result<&'a [u8], String> {
+    fn bank(&self, bank: usize, valid: impl Fn(&[u8]) -> bool, log: &mut String) -> Result<&[u8], String> {
         let (a, b) = (2 * bank, 2 * bank + 1);
         let ok = [a, b].map(|i| self.bad[i] == 0 && valid(self.copy(i)));
         let state = match ok {

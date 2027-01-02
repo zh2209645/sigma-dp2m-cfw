@@ -744,6 +744,10 @@ fn install_mdf_hooks(cpu: &mut Cpu, hw: &Rc<RefCell<HwState>>, sm: &'static Stoc
             {
                 let mut s = st.borrow_mut();
                 let idx = (fd - 3) as usize;
+                let Some(room) = s.sd_room.checked_sub(len) else {
+                    return HookAction::Return(Some(-28i32 as u32));
+                };
+                s.sd_room = room;
                 let Some((_, buf)) = (if fd >= 3 { s.sd_fds.get_mut(idx).and_then(Option::as_mut) } else { None })
                     .and_then(|f| f.wr.as_mut())
                 else {
