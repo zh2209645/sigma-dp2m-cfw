@@ -237,7 +237,7 @@ Looks for `DOOM1.WAD`, `DOOM.WAD`, `DOOMU.WAD`, `DOOM2.WAD`, `PLUTONIA.WAD`, `TN
 | `build [pkg.bin]` | Build M5 + M6M images & updater package (`DP1M`/`DP2M`/`DP3M` auto-detected) |
 | `build-doom [--warp]` | Build `DOOM.BIN` (`--warp` starts in E1M1) |
 | `installer <pkg.bin> --out <dir>` | `DOOM.BIN` + `C7xFRM.bin`, for a [1st install](#first-install-from-stock-optional-recommended) that keeps the M5 startable & for [updates from DOOM](#updates-from-doom-optional) |
-| `rescue applet\|image` | Dump a camera's calibration to SD & build its M5 NOR image ([recovery.md](docs/recovery.md)) |
+| `rescue applet\|nand\|image` | Dump a camera's NAND to SD, see what's in it & build its M5 NOR image ([recovery.md](docs/recovery.md)) |
 | `verify [out\|Firm.bin]` | Run M6M & M5 checks (`--suite m6m\|custom\|labels\|m5`) |
 | `audit [out_dir]` | Static cave budgets, top symbols, hooks, stack/ISA, & M5 SRAM audit |
 | `bench [--md <out.md>]` | Cave audit, ARM9/FR80 benchmarks, & quality metrics |

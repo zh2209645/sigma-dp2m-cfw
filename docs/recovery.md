@@ -99,7 +99,7 @@ wc -c C79FRM.bin       # must print: 8519680
 A camera that keeps coming back to "Now loading... 2/2" runs the bridge M6M, which has no `QS + MODE` check. It doesn't need one: if the raw `C7xFRM.bin` from above is the **only** update file on the card, it flashes that on a normal power-on, w/o talking to the M5.
 
 1. Same file, same checks & same brick hazard as above. No `DPxMVxxx.bin`, `C7x_M6M5.bin` or `Firm.bin` on the card.
-2. Fully charged battery, power on, wait for "Firmware update is complete." & the power-off.
+2. Fully charged battery, power on, wait for "Firmware update is complete." & the power-off. W/ a dead M5 that may never come: the file goes in first, then the bridge waits for the M5 for good. So give it 5 minutes, then take the battery out.
 3. Delete `C7xFRM.bin` from the card & power on.
 
 The bridge ignores the result of this write: if it comes back to the updater, the file was missing or rejected. Menus & live view work after that, but capture hangs on "Processing" until the M5 is flashed again. One DP2M got back to the menus this way ([#26](https://github.com/shaunsingh/sigma-dp2m-cfw/issues/26), w/ `QS + MODE` held, which the bridge doesn't read). Flashing w/o any keys works on a DP1M w/ a live M5 & dp2m's bridge; w/ a dead M5 or the stock bridge it's from disassembly.
@@ -125,19 +125,21 @@ If NAND Block 0 IPL is corrupted or M6M cannot reach `BootMain`, software button
 
 - M6M boots from a TSOP-48 8-bit SLC NAND (ROM ID table supports Hynix `0xAD 0xF1`, Micron `0x2C 0xCA`/`0xDA`, Toshiba `0x98 0xA1`).
 - **Dump the full NAND before writing anything.** FTL Bank 1 (`AdjustData`) & Bank 2 (`Camfile`) hold unique per-body sensor/lens/AF factory calibration.
+- As long as the camera still starts, `rescue applet` (Step 7) makes that dump on its own: `M6MNAND.BIN` is every page w/ its spare bytes (1024 blocks of 64 x (2048 + 64) B) in chip order, like a programmer reads it, & 512 B of its own at the end. Cut those off for a programmer. Bit errors are fixed in the data but not in the spare bytes, sectors that can't be read are `0xFF`, & bad blocks are in there as well, so nobody should write it to another chip as is.
 - There's room for the M6M 3 times (`0xA0000000..0xA0800000`, 64 blocks each, from block 1, 149 & 297 on, bad ones skipped) & block 0 says which one starts ([hardware.md](hardware.md#1-firmware-package--updater)). The others are from older updates or blank. A cut in block 0 leaves them as they are.
 - M6M UART console code is compiled out in retail ROMs; external NAND reprogramming or Sigma service is the only path past a corrupted IPL.
 
 ## Step 7: Dead M5 (NOR erased or half written)
 
-The M6M works (menus & live view), capture hangs. (Shutter locked instead & the start-up check was on? That's [Step 5](#cut-update-w-the-m5-start-up-check-on).) The flasher runs on the M5 itself, so no update from the card can fix this; the NOR has to be written w/ an external programmer. A plain firmware image isn't enough: the NOR also holds the camfile & AdjustData of that one camera, & the camfile inside every firmware package belongs to a different body. The M6M keeps copies of both in its NAND.
+The M6M works (menus & live view), capture hangs. So do a custom WB & a camera reset, don't try those either until it's repaired: they wait for the M5 for good & only taking the battery out helps. (Shutter locked instead & the start-up check was on? That's [Step 5](#cut-update-w-the-m5-start-up-check-on).) The flasher runs on the M5 itself, so no update from the card can fix this; the NOR has to be written w/ an external programmer. A plain firmware image isn't enough: the NOR also holds the camfile & AdjustData of that one camera, & the camfile inside every firmware package belongs to a different body. The M6M keeps copies of both in its NAND.
 
-**Status: on a DP1M w/ a working M5 the image built from the NAND matches the camera's own NOR byte for byte, except the custom WB. DP2M & DP3M are emulator-tested only, & nobody has written a chip this way yet.**
+**Status: on a DP1M w/ a working M5 the image built from the NAND matches the camera's own NOR byte for byte, except the custom WB. Same image from `M6MCAL.BIN` & from `M6MNAND.BIN`. DP2M & DP3M are emulator-tested only, & nobody has written a chip this way yet.**
 
 1. Get the menus back w/ a raw `C7xFRM.bin` from a dp2m build (Step 5). The stock image can't start the applet.
-2. `cargo run --release -- rescue applet --out out/rescue`, copy `out/rescue/DOOM.BIN` to the card (it replaces the game), `Setup > DOOM`, `OK`. It writes `M6MCAL.BIN` & reads it back. NAND & NOR are only read. `ADJUST` & `CAMFILE` should say `SAME`; `SETTINGS` or `CONVERTED` may be `DIFFERENT`, those 2 aren't needed. On a dead M5 leave w/ `MENU` after that.
-3. `cargo run --release -- rescue image DPxMVxxx.bin --nand M6MCAL.BIN --out out/rescue`. Keep `M6MCAL.BIN` somewhere safe.
-4. Whoever writes the chip: dump it first, then write `m5nor-be.bin` or `m5nor-le.bin` (8 MB each, chip address order). The right one shows the words `4643 4d62` at word address `080002` in the programmer. Part number & package are unknown, the driver says 64 Mbit x16, AMD command set, bottom boot.
-5. Once photos save again, run the normal update w/ the same `DPxMVxxx.bin` so both chips match, & set the custom WB again (it only lives in the NOR).
+2. `cargo run --release -- rescue applet --out out/rescue`, copy `out/rescue/DOOM.BIN` to the card (it replaces the game, & needs 150 MB free), `Setup > DOOM`, `OK`. It writes `M6MCAL.BIN` (calibration, read w/ stock's FTL) & `M6MNAND.BIN` (all of the chip, read w/o it) & reads both back, 75 s on a DP1M. NAND & NOR are only read. `ADJUST` & `CAMFILE` should say `SAME`; `SETTINGS` or `CONVERTED` may be `DIFFERENT`, those 2 aren't needed. `M6M` is the copy the camera starts from. On a dead M5 leave w/ `MENU` after that.
+3. `cargo run --release -- rescue nand M6MNAND.BIN --fw <package or C7xFRM.bin> --cal M6MCAL.BIN`. The copy that starts should be the M6M of that file, its CRC-32 is the one on the camera's screen (of `C7xFRM.bin` from `0x20000` on). The calibration should be the same both ways.
+4. `cargo run --release -- rescue image DPxMVxxx.bin --nand M6MCAL.BIN --out out/rescue`. It takes `M6MNAND.BIN` as well. Keep both somewhere safe & to yourself, the serial number is in there.
+5. Whoever writes the chip: dump it first, then write `m5nor-be.bin` or `m5nor-le.bin` (8 MB each, chip address order). The right one shows the words `4643 4d62` at word address `080002` in the programmer. Part number & package are unknown, the driver says 64 Mbit x16, AMD command set, bottom boot.
+6. Once photos save again, run the normal update w/ the same `DPxMVxxx.bin` so both chips match, & set the custom WB again (it only lives in the NOR).
 
 On a camera w/ a working M5 the applet can also copy the NOR to `M5NOR.BIN`. That is a full backup, & `rescue image ... --nor M5NOR.BIN` shows if the rebuilt image matches it.
